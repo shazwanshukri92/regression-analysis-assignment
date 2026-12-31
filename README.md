@@ -57,5 +57,5 @@ The report runs both scripts itself, so step 3 alone also rebuilds every output.
 The data files are already included. To simulate them again, run the two `01_...` scripts in `data_generation/` before step 2. The fixed seeds give identical files.
 
 ## Links
-- GitHub repository: ADD-GITHUB-URL-HERE
+- GitHub repository: <https://github.com/shazwanshukri92/regression-analysis-assignment>
 - Online report: ADD-POSIT-CONNECT-URL-HERE
