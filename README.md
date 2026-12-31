@@ -58,4 +58,4 @@ The data files are already included. To simulate them again, run the two `01_...
 
 ## Links
 - GitHub repository: <https://github.com/shazwanshukri92/regression-analysis-assignment>
-- Online report: ADD-POSIT-CONNECT-URL-HERE
+- Online report: <https://01a2caa9-32a9-efcc-1371-477ff82ba6d4.share.connect.posit.cloud/>

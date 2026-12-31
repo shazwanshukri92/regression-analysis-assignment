@@ -1252,7 +1252,7 @@ Obesity modified the association between physical activity and both outcomes. In
 # 8. Publish
 
 - **Code and data:** [GitHub repository](https://github.com/shazwanshukri92/regression-analysis-assignment)
-- **Online report:** ADD-POSIT-CONNECT-URL-HERE
+- **Online report:** [Posit Connect Cloud](https://01a2caa9-32a9-efcc-1371-477ff82ba6d4.share.connect.posit.cloud/)
 - **Run order:** open the project folder, run `linear.R` and `logistic.R`, then render `combined_report.qmd`. Details are in `README.md`.
 - **Use of generative AI:** Claude (Anthropic) helped to simulate the data, write the R code and draft this text. The group is responsible for checking the content.
 
