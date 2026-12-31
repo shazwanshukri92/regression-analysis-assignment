@@ -1,0 +1,1294 @@
+---
+title: "Physical activity, obesity, quality of life and depression"
+subtitle: "Linear and logistic regression of two simulated datasets"
+author:
+  - "Abdul Baith bin Shaidan (24203201)"
+  - "Nurul Shifa binti Ramli (24305054)"
+  - "Syazwan Hazim bin Abd Ghani (24203218)"
+  - "Muhammad Shazwan bin Mohd Shukri (24203263)"
+date: today
+date-format: "D MMMM YYYY"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    toc-expand: 2
+    number-sections: false
+    embed-resources: true
+    html-math-method: mathml
+    code-fold: true
+execute:
+  echo: false
+  warning: false
+  message: false
+references:
+  - id: cook1977
+    type: article-journal
+    author:
+      - {family: Cook, given: R. Dennis}
+    title: "Detection of influential observation in linear regression"
+    container-title: Technometrics
+    volume: 19
+    issue: 1
+    page: 15-18
+    issued: 1977
+  - id: belsley1980
+    type: book
+    author:
+      - {family: Belsley, given: David A.}
+      - {family: Kuh, given: Edwin}
+      - {family: Welsch, given: Roy E.}
+    title: "Regression diagnostics: Identifying influential data and sources of collinearity"
+    publisher: Wiley
+    issued: 1980
+  - id: long2000
+    type: article-journal
+    author:
+      - {family: Long, given: J. Scott}
+      - {family: Ervin, given: Laurie H.}
+    title: "Using heteroscedasticity consistent standard errors in the linear regression model"
+    container-title: The American Statistician
+    volume: 54
+    issue: 3
+    page: 217-224
+    issued: 2000
+  - id: norman2003
+    type: article-journal
+    author:
+      - {family: Norman, given: Geoffrey R.}
+      - {family: Sloan, given: Jeff A.}
+      - {family: Wyrwich, given: Kathleen W.}
+    title: "Interpretation of changes in health-related quality of life: The remarkable universality of half a standard deviation"
+    container-title: Medical Care
+    volume: 41
+    issue: 5
+    page: 582-592
+    issued: 2003
+  - id: pregibon1981
+    type: article-journal
+    author:
+      - {family: Pregibon, given: Daryl}
+    title: "Logistic regression diagnostics"
+    container-title: The Annals of Statistics
+    volume: 9
+    issue: 4
+    page: 705-724
+    issued: 1981
+  - id: box1962
+    type: article-journal
+    author:
+      - {family: Box, given: G. E. P.}
+      - {family: Tidwell, given: Paul W.}
+    title: "Transformation of the independent variables"
+    container-title: Technometrics
+    volume: 4
+    issue: 4
+    page: 531-550
+    issued: 1962
+  - id: fox1992
+    type: article-journal
+    author:
+      - {family: Fox, given: John}
+      - {family: Monette, given: Georges}
+    title: "Generalized collinearity diagnostics"
+    container-title: Journal of the American Statistical Association
+    volume: 87
+    issue: 417
+    page: 178-183
+    issued: 1992
+  - id: mcfadden1974
+    type: chapter
+    author:
+      - {family: McFadden, given: Daniel}
+    title: "Conditional logit analysis of qualitative choice behavior"
+    container-title: Frontiers in econometrics
+    editor:
+      - {family: Zarembka, given: Paul}
+    publisher: Academic Press
+    page: 105-142
+    issued: 1974
+  - id: hosmer2013
+    type: book
+    author:
+      - {family: Hosmer, given: David W.}
+      - {family: Lemeshow, given: Stanley}
+      - {family: Sturdivant, given: Rodney X.}
+    title: "Applied logistic regression"
+    edition: 3
+    publisher: Wiley
+    issued: 2013
+  - id: musa2026
+    type: speech
+    author:
+      - {family: Musa, given: Kamarul Imran}
+    title: "Topic B: The RREAAAPP data analysis workflow"
+    publisher: Universiti Sains Malaysia
+    issued: 2026
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+# Run each analysis once. The two scripts use the same object names, so the
+# logistic objects wait in their own environment until Dataset 2 starts.
+source(here::here("linear.R"))
+logistic <- new.env()
+source(here::here("logistic.R"), local = logistic)
+
+num <- function(x, digits = 2) formatC(x, format = "f", digits = digits)
+pval <- function(p) if (p < 0.001) "p < 0.001" else paste("p =", num(p, 3))
+with_ci <- function(row) {
+  paste0(num(row$estimate), " (95% CI ", num(row$conf.low), " to ",
+         num(row$conf.high), ")")
+}
+coef_row <- function(m, t) filter(coefficients_all, model == m, term == t)
+sens_row <- function(text) {
+  filter(sensitivity_interaction, startsWith(analysis, text))
+}
+test_p <- function(m, a) {
+  pval(filter(assumption_tests, model == m, startsWith(assumption, a))$p_value)
+}
+
+slope_not   <- activity_slopes[1, ]
+slope_obese <- activity_slopes[2, ]
+interaction <- activity_slopes[3, ]
+all_mean    <- function(v) filter(summary_continuous, group == "all", variable == v)
+group_mean  <- function(g) filter(summary_continuous, group == g, variable == "qol")$mean
+
+# Used in the summary and in the comparison of the two datasets
+linear_effects   <- activity_slopes
+linear_f         <- partial_f
+logistic_effects <- logistic$activity_effects
+logistic_lr      <- logistic$likelihood_ratio
+or_text <- function(row) {
+  paste0(num(row$odds_ratio), " (95% CI ", num(row$or_low), " to ",
+         num(row$or_high), ")")
+}
+all_versions <- bind_rows(package_versions, logistic$package_versions) |>
+  distinct()
+```
+
+**Summary.** Higher physical activity was associated with better quality of life and with lower odds of depression. Both associations were weaker in people with obesity.
+
+- **Quality of life:** one more activity point went with `r with_ci(linear_effects[1, ])` more points in people who were not obese, and `r with_ci(linear_effects[2, ])` in people who were obese.
+- **Depression:** the odds ratio for one more activity point was `r or_text(logistic_effects[1, ])` in people who were not obese, and `r or_text(logistic_effects[2, ])` in people who were obese.
+
+The data are simulated, so these results describe the simulation and not a real population.
+
+# About this report
+
+We analysed two simulated datasets of 400 people each. The people in one dataset are not the people in the other.
+
+| | Dataset 1 | Dataset 2 |
+|---|---|---|
+| Outcome | Quality of life, a score from 0 to 100 | Depression, yes or no |
+| Model | Multiple linear regression | Binary logistic regression |
+| Covariates | Years worked, physical activity, obesity | Same |
+| Interaction tested | Physical activity by obesity | Same |
+
+: The two analyses {#tbl-overview}
+
+Both analyses follow the RREAAAPP workflow [@musa2026]: Reason, Read, Explore, Assume, Apply, Assess, Present, Publish. Each heading also names the matching part of the assignment. The last step, Publish, is shared and comes at the end.
+
+# Dataset 1: Linear regression
+
+## 1. Reason
+
+**Question.** Does obesity modify the association between physical activity and quality of life, after adjusting for years worked?
+
+- **Observation unit:** one simulated person, which is one row of the data.
+- **Outcome:** `qol`, a quality of life score from 0 to 100.
+- **Explanatory variables:** `phys_activity` (main), `obesity` (possible effect modifier) and `years_working` (adjustment).
+- **Null hypothesis:** the `phys_activity:obesity` coefficient is 0, so the activity slope is the same in both groups.
+- **Model:** the outcome is a continuous score, so we use multiple linear regression. Its coefficients are differences in mean score, in quality-of-life points.
+
+## 2. Read (Part A)
+
+### How we generated the data
+
+`data_generation/01_generate_dataset1_linear.R` simulates 400 people with a fixed seed (2026), so it always gives the same file.
+
+- **Covariates.** Years worked came from a normal distribution with mean 15 and SD 9, kept between 0 and 40. Activity came from a normal distribution with mean 5 and SD 2, kept between 0 and 10. Each person had a 35% chance of being obese. The three were generated independently of each other.
+- **Staying in range.** We drew values from inside the allowed range. Clipping values that fall outside would pile people up at 0 and at the maximum.
+- **Outcome.** Quality of life was built from the equation below, where `obese` is 1 for obese and 0 for not obese. The error is random, with mean 0 and SD 8.
+
+$$
+\begin{aligned}
+\text{qol} = {} & 55 - 0.20\,\text{years} + 2.50\,\text{activity} \\
+& - 3.00\,\text{obese} - 1.40\,(\text{activity} \times \text{obese}) + \text{error}
+\end{aligned}
+$$
+
+```{r}
+#| label: tbl-lin-generation
+#| tbl-cap: "Values used to simulate quality of life, in points, and what M2 recovers from the data"
+tribble(
+  ~term, ~label, ~true, ~reason,
+  "(Intercept)", "Intercept", 55,
+    "Places most scores near the middle of the 0 to 100 scale",
+  "years_working", "Years worked", -0.20,
+    "A small decline, 2 points in 10 years",
+  "phys_activity", "Physical activity", 2.50,
+    "More activity goes with better quality of life if not obese",
+  "obesityobese", "Obese", -3.00,
+    "A small gap when activity is 0",
+  "phys_activity:obesityobese", "Activity x obese", -1.40,
+    "A weaker slope if obese: 2.50 - 1.40 = 1.10"
+) |>
+  inner_join(filter(coefficients_all, model == "M2"), by = "term") |>
+  transmute(
+    Term = label, `True value` = num(true), `Why this value` = reason,
+    `Estimate (95% CI)` = paste0(num(estimate), " (", num(conf.low), " to ",
+                                 num(conf.high), ")")
+  ) |>
+  gt::gt() |>
+  gt::cols_align("left", `Why this value`)
+```
+
+The values are our own choices and were not taken from published studies. An error SD of 8 was chosen to give an R² of about 0.40, so that the model fits realistically and not perfectly. We also simulated 1000 datasets with these values. The interaction had p < 0.05 in 90% of them, so 400 people are enough to detect it in most samples. The last column of @tbl-lin-generation looks ahead to M2: every confidence interval contains the true value.
+
+### Reading and checking
+
+The analysis script reads `datasets/dataset1_linear.csv` and never writes to it. "Not obese" is the reference group. The full documentation of the simulation is in `data_generation/dataset1_linear.md`.
+
+```{r}
+#| label: tbl-lin-checks
+#| tbl-cap: "Data checks after import"
+data_checks |>
+  gt::gt() |>
+  gt::cols_label(check = "Check", result = "Result")
+```
+
+There were no missing values, duplicated rows, out-of-range values or unexpected codes (@tbl-lin-checks), so no record was removed or changed.
+
+## 3. Explore (Part B)
+
+```{r}
+#| label: tbl-lin-continuous
+#| tbl-cap: "Continuous variables, overall and by obesity group"
+summary_continuous |>
+  mutate(
+    variable = axis_labels[variable],
+    `Mean (SD)` = paste0(num(mean), " (", num(sd), ")"),
+    `Median (IQR)` = paste0(num(median), " (", num(iqr), ")"),
+    `Q1, Q3` = paste0(num(q1), ", ", num(q3)),
+    `Min, max` = paste0(num(min, 1), ", ", num(max, 1))
+  ) |>
+  select(group, Variable = variable, n, `Mean (SD)`:`Min, max`) |>
+  gt::gt(groupname_col = "group")
+```
+
+```{r}
+#| label: tbl-lin-categorical
+#| tbl-cap: "Obesity group"
+summary_categorical |>
+  gt::gt() |>
+  gt::cols_label(obesity = "Obesity group", n = "n", percent = "%")
+```
+
+```{r}
+#| label: fig-lin-bar
+#| fig-cap: "Number of people in each obesity group"
+#| fig-width: 5
+#| fig-height: 3.6
+#| fig-alt: "Bar chart with 247 people not obese and 153 obese"
+fig_bar
+```
+
+```{r}
+#| label: fig-lin-histograms
+#| fig-cap: "Distribution of the three continuous variables"
+#| fig-width: 9
+#| fig-height: 3.8
+#| fig-alt: "Three histograms, each with one main peak"
+fig_histograms
+```
+
+```{r}
+#| label: fig-lin-boxplots
+#| fig-cap: "Continuous variables by obesity group"
+#| fig-width: 9
+#| fig-height: 4
+#| fig-alt: "Box plots. Quality of life is lower in the obese group. Years worked and activity are similar."
+fig_boxplots
+```
+
+```{r}
+#| label: fig-lin-scatter
+#| fig-cap: "Pairs of continuous variables, with a smooth curve and 95% confidence band"
+#| fig-subcap:
+#|   - "Quality of life and physical activity"
+#|   - "Quality of life and years worked"
+#|   - "Physical activity and years worked"
+#| layout-ncol: 2
+#| fig-alt: "Three scatter plots with smooth curves"
+fig_scatter_activity
+fig_scatter_years
+fig_scatter_covars
+```
+
+```{r}
+#| label: fig-lin-scatter-group
+#| fig-cap: "Quality of life and physical activity by obesity group, with a smooth curve for each group"
+#| fig-width: 7
+#| fig-height: 4.5
+#| fig-alt: "Scatter plot. The curve rises more steeply in the group that is not obese."
+fig_scatter_group
+```
+
+```{r}
+#| label: tbl-lin-correlation
+#| tbl-cap: "Pearson correlation matrix of the continuous variables"
+correlation_table |> gt::gt() |> gt::cols_label(variable = "")
+```
+
+**Main patterns**
+
+- Each continuous variable has one main peak and no extreme skew (@fig-lin-histograms).
+- Mean quality of life was `r num(group_mean("not obese"), 1)` points in the group that was not obese and `r num(group_mean("obese"), 1)` in the obese group. Years worked and activity were similar in both groups (@fig-lin-boxplots).
+- Quality of life rose with activity (r = `r num(correlation_matrix["qol", "phys_activity"])`) and fell slightly with years worked (r = `r num(correlation_matrix["qol", "years_working"])`). Activity and years worked were almost uncorrelated (r = `r num(correlation_matrix["years_working", "phys_activity"])`), as shown in @tbl-lin-correlation.
+- The activity curve was steeper in the group that was not obese (@fig-lin-scatter-group). This suggests an interaction, which the model tests.
+
+## 4. Assume (Part D)
+
+We wrote down each assumption and its check before fitting the models.
+
+| Assumption | Meaning | Check | Needs a fitted model? |
+|---|---|---|---|
+| Independence | One person's error tells us nothing about another's | Study design | No |
+| Linearity | Mean quality of life changes in a straight line with each continuous covariate | Residual plots; F-test for squared terms | Yes |
+| Normality | Residuals are roughly normal | Q–Q plot; Shapiro–Wilk test | Yes |
+| Constant variance | Residual spread is similar at all fitted values | Scale–location plot; Breusch–Pagan test | Yes |
+
+: Assumptions and planned checks {#tbl-lin-assumptions}
+
+Independence comes mainly from the design. Each row was simulated separately, with no clusters and no repeated measures. A test on the residuals cannot prove it. Normality applies to the residuals, not to the raw outcome.
+
+## 5. Apply (Part C)
+
+- **M1:** `qol ~ years_working + phys_activity + obesity`
+- **M2:** `qol ~ years_working + phys_activity + obesity + phys_activity:obesity`
+
+M2 keeps both main effects. No term was removed because of its p-value.
+
+```{r}
+#| label: tbl-lin-ftest
+#| tbl-cap: "Partial F-test and fit of the two models, using the same 400 rows"
+model_fit |>
+  select(Model = Name, AIC, BIC, `R²` = R2, `Adjusted R²` = R2_adjusted,
+         `RMSE (points)` = RMSE) |>
+  mutate(
+    across(c(AIC, BIC), \(x) num(x, 1)),
+    across(c(`R²`, `Adjusted R²`), \(x) num(x, 3)),
+    `RMSE (points)` = num(`RMSE (points)`),
+    `Partial F (df)` = c("", paste0(num(partial_f$f_statistic), " (",
+                                    partial_f$df1, ", ", partial_f$df2, ")")),
+    `p-value` = c("", if (partial_f$p_value < 0.001) "<0.001" else
+      num(partial_f$p_value, 3))
+  ) |>
+  gt::gt()
+```
+
+The partial F-test asks whether letting the activity slope differ by obesity group reduces the unexplained variation by more than chance would. It did: F(`r partial_f$df1`, `r partial_f$df2`) = `r num(partial_f$f_statistic)`, `r pval(partial_f$p_value)`. We reject the null hypothesis of equal slopes. R² rose only from `r num(model_fit$R2[1], 3)` to `r num(model_fit$R2[2], 3)`, so the interaction changes how we read the activity effect more than it improves prediction.
+
+## 6. Assess (Part D)
+
+### Assumptions
+
+```{r}
+#| label: fig-lin-residuals
+#| fig-cap: "Residuals against fitted values for both models"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Residuals scattered evenly around zero in both models"
+fig_resid_fitted
+```
+
+```{r}
+#| label: fig-lin-resid-covariates
+#| fig-cap: "Residuals from M2 against each continuous covariate"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Residuals show no clear curve against activity and a mild wave against years worked"
+fig_resid_covariates
+```
+
+```{r}
+#| label: fig-lin-qq
+#| fig-cap: "Normal Q–Q plots of standardised residuals"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Points follow the line in the middle and leave it slightly in both tails"
+fig_qq
+```
+
+```{r}
+#| label: fig-lin-scale-location
+#| fig-cap: "Scale–location plots"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "The smooth curve is nearly flat in both models"
+fig_scale_location
+```
+
+```{r}
+#| label: tbl-lin-tests
+#| tbl-cap: "Tests that support the plots. A small p-value is evidence against the assumption."
+assumption_tests |>
+  mutate(statistic = num(statistic, 3), p_value = num(p_value, 3)) |>
+  gt::gt(groupname_col = "model") |>
+  gt::cols_label(assumption = "Assumption", test = "Test",
+                 statistic = "Statistic", p_value = "p-value")
+```
+
+- **Linearity:** acceptable. M1 shows a slight curve that mostly disappears in M2 (@fig-lin-residuals). A mild wave remains across years worked (@fig-lin-resid-covariates), but squared terms did not improve M2 (`r test_p("M2", "Linearity")`).
+- **Normality:** acceptable. The tails leave the line a little (@fig-lin-qq), and the Shapiro–Wilk test gave `r test_p("M2", "Normality")` for M2. With 400 records, small departures have little effect on the confidence intervals.
+- **Constant variance:** acceptable. The scale–location curve is nearly flat where most of the data lie (@fig-lin-scale-location), and the Breusch–Pagan test gave `r test_p("M2", "Constant")` for M2.
+- **Independence:** supported by the design. The Durbin–Watson test found no pattern in row order (`r test_p("M2", "Independence")` for M2), but row order has no meaning here, so this adds little.
+- **Overlap between covariates:** negligible. The largest variance inflation factor in M1 was `r num(max(vif_m1$vif))`.
+
+We found no clear violation. If there had been one, the remedies would be a curved term for non-linearity, robust standard errors for unequal variance, a transformation or bootstrap for strong non-normality, and a mixed model for clustered data.
+
+### Influential records
+
+| Measure | What it shows | Screening rule | Cut-off for M2 |
+|---|---|---|---|
+| Cook's distance [@cook1977] | Effect of one record on all fitted values | > 4/n | `r num(4 / n_obs, 3)` |
+| DFBETAS [@belsley1980] | Change in one coefficient, in standard errors | > 2/√n in size | `r num(2 / sqrt(n_obs), 3)` |
+| Leverage [@belsley1980] | Unusual covariate values | > 2p/n | `r num(2 * length(coef(m2)) / n_obs, 3)` |
+| Studentised residual | Outcome far from its prediction | > 3 in size | 3 |
+
+: Screening rules, where n = 400 and p is the number of coefficients {#tbl-lin-rules}
+
+These rules pick records to look at. They do not say that a record is wrong. The 4/n rule for Cook's distance is the one used in our course [@musa2026].
+
+```{r}
+#| label: tbl-lin-influence-counts
+#| tbl-cap: "Number of records flagged by each rule, and the largest value of each measure"
+influence_counts |>
+  mutate(across(starts_with("max"), \(x) num(x, 3))) |>
+  gt::gt() |>
+  gt::cols_label(
+    model = "Model", flag_cook = "Cook's distance", flag_dfbetas = "DFBETAS",
+    flag_leverage = "Leverage", flag_residual = "Residual",
+    max_cooks_distance = "Max Cook's distance",
+    max_abs_dfbetas = "Max |DFBETAS|", max_leverage = "Max leverage"
+  )
+```
+
+```{r}
+#| label: fig-lin-cook
+#| fig-cap: "Cook's distance for each record. The dashed line is 4/n. The two largest are labelled."
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Record 260 has the largest Cook's distance in both models"
+fig_cook
+```
+
+```{r}
+#| label: fig-lin-leverage
+#| fig-cap: "Leverage and studentised residuals. Dashed lines are the screening rules."
+#| fig-width: 8
+#| fig-height: 4.4
+#| fig-alt: "Most high-leverage records in M2 are from the obese group"
+fig_leverage
+```
+
+```{r}
+#| label: fig-lin-dfbetas
+#| fig-cap: "DFBETAS for each M2 coefficient. Dashed lines are the screening rule."
+#| fig-width: 8
+#| fig-height: 5
+#| fig-alt: "Record 260 has the largest effect on the interaction coefficient"
+fig_dfbetas
+```
+
+```{r}
+#| label: tbl-lin-flagged
+#| tbl-cap: "Records flagged in M2 by Cook's distance, DFBETAS and leverage together"
+influence_flagged |>
+  filter(model == "M2", flag_cook, flag_dfbetas, flag_leverage) |>
+  select(record, qol, years_working, phys_activity, obesity, fitted,
+         residual, cooks_distance, leverage) |>
+  mutate(across(c(fitted, residual), \(x) num(x, 1)),
+         across(c(cooks_distance, leverage), \(x) num(x, 3))) |>
+  gt::gt() |>
+  gt::cols_label(
+    record = "Record", qol = "QOL", years_working = "Years worked",
+    phys_activity = "Activity", obesity = "Group", fitted = "Fitted",
+    residual = "Residual", cooks_distance = "Cook's distance",
+    leverage = "Leverage"
+  )
+```
+
+All records in @tbl-lin-flagged are from the obese group, and most have a very low or very high activity score. Few people have such scores, so each one pulls the obese slope strongly. All their values are possible, so there is no reason to correct or delete them. The largest Cook's distance was `r num(max(influence_counts$max_cooks_distance), 3)`, far below 1, a common threshold for concern.
+
+### Does the interaction change?
+
+```{r}
+#| label: tbl-lin-sensitivity
+#| tbl-cap: "Interaction coefficient in M2 under different analyses"
+sensitivity_interaction |>
+  mutate(
+    `95% CI` = paste0(num(conf.low), " to ", num(conf.high)),
+    across(c(estimate, std.error), num),
+    p.value = if_else(p.value < 0.001, "<0.001", num(p.value, 3)),
+    change_percent = num(abs(change_percent), 0)
+  ) |>
+  select(Analysis = analysis, n, Estimate = estimate, SE = std.error,
+         `95% CI`, `p-value` = p.value,
+         `Change in estimate (%)` = change_percent) |>
+  gt::gt()
+```
+
+- **Robust standard errors** [HC3, @long2000] gave almost the same uncertainty.
+- **Without the `r n_obs - sens_row("Without Cook")$n` records above the Cook's distance rule**, the interaction shrank by `r num(sens_row("Without Cook")$change_percent, 0)`%, to `r with_ci(sens_row("Without Cook"))`. This is a material change in size.
+- **Direction and conclusion** stayed the same in every analysis: the estimate was negative and its confidence interval did not include 0.
+
+Removing records because they fit poorly also makes the remaining data look tidier than they are. We therefore keep all 400 records in the main result, and treat the exact size of the interaction with caution. The same comparison for every coefficient in both models is in `outputs/linear/tables/12_sensitivity_all_terms.csv`.
+
+## 7. Present (Part E)
+
+```{r}
+#| label: tbl-lin-models
+#| tbl-cap: "Linear regression of quality of life (points). Beta is the difference in mean score."
+table_models
+```
+
+```{r}
+#| label: fig-lin-interaction
+#| fig-cap: !expr 'paste0("Predicted mean quality of life from M2, with 95% confidence bands. Years worked is held at ", years_reference, " years in both groups. Each line covers the activity range seen in that group.")'
+#| fig-width: 7
+#| fig-height: 4.5
+#| fig-alt: "Two rising lines. The line for people who are not obese is steeper, and the gap widens as activity increases."
+fig_interaction
+```
+
+```{r}
+#| label: tbl-lin-slopes
+#| tbl-cap: "Change in quality of life for one more activity point, from M2"
+activity_slopes |>
+  mutate(`95% CI` = paste0(num(conf.low), " to ", num(conf.high)),
+         p.value = if_else(p.value < 0.001, "<0.001", num(p.value, 3)),
+         across(c(estimate, std.error), num)) |>
+  select(Quantity = quantity, `Points` = estimate, SE = std.error,
+         `95% CI`, `p-value` = p.value) |>
+  gt::gt()
+```
+
+```{r}
+#| label: tbl-lin-contrasts
+#| tbl-cap: "Difference in mean quality of life, obese minus not obese, at four activity scores (M2)"
+obesity_contrasts |>
+  mutate(`95% CI` = paste0(num(conf.low), " to ", num(conf.high)),
+         p.value = if_else(p.value < 0.001, "<0.001", num(p.value, 3)),
+         estimate = num(estimate)) |>
+  select(`Activity score` = phys_activity, `Points` = estimate,
+         `95% CI`, `p-value` = p.value) |>
+  gt::gt()
+```
+
+### Interpretation
+
+- **Years worked.** Ten more years of work was associated with `r num(abs(10 * coef_row("M2", "years_working")$estimate), 1)` fewer quality-of-life points, for people with the same activity score and obesity status. The estimate was similar in M1.
+- **Physical activity.** In M2 this coefficient is the slope for people who are not obese: `r with_ci(slope_not)` points for each activity point. In M1 it is one average slope for everyone, `r num(coef_row("M1", "phys_activity")$estimate)`, which is too low for one group and too high for the other.
+- **Obesity at activity zero.** The M2 obesity coefficient is the difference between the groups when activity is 0: `r with_ci(coef_row("M2", "obesityobese"))` points. The interval includes 0. Nobody in the data had a score of 0, so this is a small extrapolation. It does **not** mean that obesity is unrelated to quality of life. At an activity score of 5 the difference was `r with_ci(filter(obesity_contrasts, phys_activity == 5))` points (@tbl-lin-contrasts).
+- **Interaction.** The activity slope was `r num(abs(interaction$estimate))` points lower in the obese group (95% CI `r num(abs(interaction$conf.high))` to `r num(abs(interaction$conf.low))` lower). The slope in that group was `r with_ci(slope_obese)`. Activity was still associated with better quality of life in people with obesity, but less strongly and less certainly.
+
+### M1 or M2?
+
+We base the conclusions on M2. It answers the research question directly, the partial F-test supports it, and its AIC is `r num(model_fit$AIC[1] - model_fit$AIC[2], 1)` lower. M1 gives one obesity difference of `r num(coef_row("M1", "obesityobese")$estimate, 1)` points at every activity level, which hides the widening gap in @fig-lin-interaction.
+
+### Practical importance
+
+Four more activity points went with about `r num(4 * slope_not$estimate, 1)` more quality-of-life points in people who were not obese, and about `r num(4 * slope_obese$estimate, 1)` in people who were obese. Half a standard deviation is often used as a rough guide to a noticeable change in quality of life [@norman2003]. Here that is `r num(all_mean("qol")$sd / 2, 1)` points. The first difference is well above it and the second is below it. If these were real data, they would suggest that activity alone may not close the gap in quality of life for people with obesity.
+
+### Limitations and possible improvements
+
+- The data are simulated. The interaction was built in, with a true value of −1.40, so finding it shows that the method works. It is not evidence about real people.
+- Each row describes one point in time. With real data of this kind we could not say that activity causes better quality of life.
+- Only three covariates were included. Age, sex, income and illness could confound a real study.
+- M2 explains `r num(100 * model_fit$R2[2], 0)`% of the variation in quality of life, so predictions for one person are imprecise.
+- Few people with obesity had very low or very high activity scores, and the size of the interaction depends partly on them.
+- A real study could recruit more people at both ends of the activity range, measure activity with a device, use exact body mass index in place of two groups, and follow people over time.
+
+# Dataset 2: Logistic regression
+
+```{r}
+#| label: switch-to-logistic
+#| include: false
+
+# From here on, every object and helper belongs to the logistic analysis
+list2env(as.list(logistic), envir = globalenv())
+
+num <- function(x, digits = 2) formatC(x, format = "f", digits = digits)
+pval <- function(p) if (p < 0.001) "p < 0.001" else paste("p =", num(p, 3))
+or_ci <- function(row) {
+  paste0(num(row$odds_ratio), " (95% CI ", num(row$or_low), " to ",
+         num(row$or_high), ")")
+}
+log_ci <- function(row) {
+  paste0(num(row$estimate), " (95% CI ", num(row$conf.low), " to ",
+         num(row$conf.high), ")")
+}
+coef_row <- function(m, t) filter(coefficients_all, model == m, term == t)
+sens_row <- function(text) {
+  filter(sensitivity_interaction, startsWith(analysis, text))
+}
+fit_of  <- function(m) filter(discrimination, model == m)
+vif_of  <- function(m, how) filter(collinearity, model == m, method == how)
+change  <- function(group, start) {
+  filter(probability_changes, obesity == group, from == start)
+}
+points  <- function(x, digits = 1) num(100 * abs(x), digits)
+
+activity_not   <- activity_effects[1, ]
+activity_obese <- activity_effects[2, ]
+interaction    <- activity_effects[3, ]
+cell <- function(o, d) {
+  filter(depression_by_obesity, obesity == o, depression == d)
+}
+group_mean <- function(g, v) {
+  filter(summary_continuous, group == g, variable == v)$mean
+}
+high_activity <- filter(dat, obesity == "not obese", phys_activity > 7.5)
+
+at_five <- expand_grid(
+  obesity = factor(levels(dat$obesity), levels = levels(dat$obesity)),
+  phys_activity = 5, years_working = years_reference
+) |>
+  predict_probability()
+```
+
+## 1. Reason
+
+**Question.** Does obesity modify the association between physical activity and depression, after adjusting for years worked?
+
+- **Observation unit:** one simulated person, which is one row of the data.
+- **Outcome:** `depression`, either depressed or not depressed. "Depressed" is the event.
+- **Explanatory variables:** `phys_activity` (main), `obesity` (possible effect modifier) and `years_working` (adjustment).
+- **Null hypothesis:** the `phys_activity:obesity` coefficient is 0. This means that the odds ratio for activity is the same in both groups.
+- **Model:** the outcome has two possible values, so we use binary logistic regression. A linear model could predict probabilities below 0 or above 1. Logistic regression models the log-odds of depression, which keeps every probability between 0 and 1.
+
+## 2. Read (Part A)
+
+### How we generated the data
+
+`data_generation/01_generate_dataset2_logistic.R` simulates 400 new people with a different seed (2027).
+
+- **Covariates.** They were generated in the same way as in Dataset 1, with the same means, SDs, ranges and chance of obesity.
+- **Outcome.** The equation below gives each person's log-odds of depression, where `obese` is 1 for obese and 0 for not obese. We changed the log-odds to a probability, then drew each person's outcome at random with that probability.
+
+$$
+\begin{aligned}
+\text{log-odds} = {} & 0.30 + 0.05\,\text{years} - 0.55\,\text{activity} \\
+& + 0.20\,\text{obese} + 0.40\,(\text{activity} \times \text{obese})
+\end{aligned}
+$$
+
+```{r}
+#| label: tbl-log-generation
+#| tbl-cap: "Values used to simulate depression, in log-odds, and what M2 recovers from the data"
+tribble(
+  ~term, ~label, ~true, ~reason,
+  "(Intercept)", "Intercept", 0.30,
+    "Gives depression in about 35% of people, enough cases to analyse",
+  "years_working", "Years worked", 0.05,
+    "Slightly higher odds for each year of work",
+  "phys_activity", "Physical activity", -0.55,
+    "Lower odds with more activity if not obese",
+  "obesityobese", "Obese", 0.20,
+    "A small difference when activity is 0",
+  "phys_activity:obesityobese", "Activity x obese", 0.40,
+    "A weaker effect if obese: -0.55 + 0.40 = -0.15"
+) |>
+  inner_join(filter(coefficients_all, model == "M2"), by = "term") |>
+  transmute(
+    Term = label, `True value` = num(true), `True odds ratio` = num(exp(true)),
+    `Why this value` = reason,
+    `Estimate (95% CI)` = paste0(num(estimate), " (", num(conf.low), " to ",
+                                 num(conf.high), ")")
+  ) |>
+  mutate(`True odds ratio` = if_else(Term == "Intercept", "",
+                                     `True odds ratio`)) |>
+  gt::gt() |>
+  gt::cols_align("left", `Why this value`)
+```
+
+The values are our own choices and were not taken from published studies. A yes/no outcome carries less information than a score, so we compared six sets of values by simulation before generating the data. The first set detected the interaction in only 75% of the simulated datasets, so we chose stronger effects. With the final values, the interaction had p < 0.05 in 83% of 1000 simulated datasets. Every confidence interval in @tbl-log-generation contains the true value. The interval for obesity is wide, because it describes the groups at an activity score of 0, at the edge of the data.
+
+### Reading and checking
+
+The analysis script reads `datasets/dataset2_logistic.csv` and never writes to it. "Not obese" and "not depressed" are the reference groups. The full documentation of the simulation is in `data_generation/dataset2_logistic.md`.
+
+```{r}
+#| label: tbl-log-checks
+#| tbl-cap: "Data checks after import"
+data_checks |>
+  gt::gt() |>
+  gt::cols_label(check = "Check", result = "Result")
+```
+
+There were no missing values, duplicated rows, out-of-range values or unexpected codes (@tbl-log-checks), so no record was removed or changed.
+
+## 3. Explore (Part B)
+
+```{r}
+#| label: tbl-log-continuous
+#| tbl-cap: "Continuous variables, overall, by depression status and by obesity group"
+summary_continuous |>
+  mutate(
+    variable = axis_labels[variable],
+    `Mean (SD)` = paste0(num(mean), " (", num(sd), ")"),
+    `Median (IQR)` = paste0(num(median), " (", num(iqr), ")"),
+    `Q1, Q3` = paste0(num(q1), ", ", num(q3)),
+    `Min, max` = paste0(num(min, 1), ", ", num(max, 1))
+  ) |>
+  select(group, Variable = variable, n, `Mean (SD)`:`Min, max`) |>
+  gt::gt(groupname_col = "group")
+```
+
+```{r}
+#| label: tbl-log-characteristics
+#| tbl-cap: "Characteristics by depression status. Percentages add up to 100% down each column."
+table_characteristics
+```
+
+```{r}
+#| label: fig-log-bars
+#| fig-cap: "Number of people by depression status and by obesity group"
+#| fig-subcap:
+#|   - "Depression status"
+#|   - "Obesity group"
+#| layout-ncol: 2
+#| fig-width: 5
+#| fig-height: 4
+#| fig-alt: "Two bar charts. 142 of 400 people are depressed, and 142 of 400 are obese."
+fig_bar_depression
+fig_bar_obesity
+```
+
+The two totals in @fig-log-bars are the same by chance. They are not the same people, as @fig-log-bar-both shows.
+
+```{r}
+#| label: fig-log-bar-both
+#| fig-cap: "Depression status within each obesity group"
+#| fig-width: 6
+#| fig-height: 4.4
+#| fig-alt: "Bar chart. 22.9% of people who are not obese and 58.5% of people who are obese are depressed."
+fig_bar_both
+```
+
+```{r}
+#| label: fig-log-histograms
+#| fig-cap: "Distribution of the two continuous variables"
+#| fig-width: 8
+#| fig-height: 3.8
+#| fig-alt: "Two histograms, each with one main peak"
+fig_histograms
+```
+
+```{r}
+#| label: fig-log-box-depression
+#| fig-cap: "Continuous variables by depression status"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Box plots. Activity is lower in the depressed group. Years worked is slightly higher."
+fig_box_depression
+```
+
+```{r}
+#| label: fig-log-box-obesity
+#| fig-cap: "Continuous variables by obesity group"
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Box plots. Years worked and activity are similar in the two obesity groups."
+fig_box_obesity
+```
+
+```{r}
+#| label: fig-log-scatter
+#| fig-cap: "Physical activity and years worked, by obesity group and depression status"
+#| fig-width: 8
+#| fig-height: 4.4
+#| fig-alt: "Two scatter plots. Among people who are not obese, those with depression are mostly at low activity scores. Among people who are obese, they are spread over the whole range."
+fig_scatter
+```
+
+```{r}
+#| label: tbl-log-correlation
+#| tbl-cap: "Pearson correlation matrix of the continuous variables"
+correlation_table |> gt::gt() |> gt::cols_label(variable = "")
+```
+
+**Main patterns**
+
+- `r n_events` of `r n_obs` people (`r num(100 * n_events / n_obs, 1)`%) were depressed: `r num(cell("not obese", "depressed")$percent, 1)`% of those who were not obese and `r num(cell("obese", "depressed")$percent, 1)`% of those who were obese (@fig-log-bar-both).
+- The mean activity score was `r num(group_mean("depressed", "phys_activity"), 1)` in people with depression and `r num(group_mean("not depressed", "phys_activity"), 1)` in people without it. People with depression had worked slightly longer, a mean of `r num(group_mean("depressed", "years_working"), 1)` against `r num(group_mean("not depressed", "years_working"), 1)` years (@fig-log-box-depression).
+- In the group that was not obese, depression was concentrated at low activity scores. In the obese group it was spread over the whole range (@fig-log-scatter). This suggests an interaction, which the model tests.
+- Activity and years worked were almost uncorrelated (r = `r num(correlation_matrix["years_working", "phys_activity"])`), as shown in @tbl-log-correlation.
+
+## 4. Assume (Part D)
+
+We wrote down each assumption and its check before fitting the models.
+
+| Assumption | Meaning | Check | Needs fitted values or residuals? |
+|---|---|---|---|
+| Independence | One person's outcome tells us nothing about another's | Study design | No |
+| Linearity in the logit | The log-odds of depression change in a straight line with each continuous covariate | Plot of observed log-odds; then binned residuals, squared terms and Box–Tidwell terms | First plot no, the rest yes |
+| No strong multicollinearity | The covariates do not carry the same information | Correlation matrix; then variance inflation factors | Correlation no, inflation factors yes |
+| No separation | No covariate pattern predicts the outcome perfectly | Depression by obesity table; then convergence, standard errors and predicted probabilities | Table no, the rest yes |
+
+: Assumptions and planned checks {#tbl-log-assumptions}
+
+Independence comes from the design. Each row was simulated separately, with no clusters and no repeated measures. Logistic regression does not need normal residuals or constant variance.
+
+```{r}
+#| label: fig-log-empirical-logit
+#| fig-cap: "Observed log-odds of depression in eight groups of similar size, for each obesity group. The lines are straight-line fits to the points."
+#| fig-width: 8
+#| fig-height: 4.4
+#| fig-alt: "Log-odds fall with activity, steeply in the group that is not obese and slowly in the obese group. They rise slightly with years worked."
+fig_empirical_logit
+```
+
+Before fitting, the points in @fig-log-empirical-logit follow the straight lines reasonably well. There are only about 18 people (obese) or 32 people (not obese) behind each point, so some scatter is expected.
+
+## 5. Apply (Part C)
+
+- **M1:** `depression ~ years_working + phys_activity + obesity`
+- **M2:** `depression ~ years_working + phys_activity + obesity + phys_activity:obesity`
+
+Both use `glm()` with a binomial distribution and logit link. M2 keeps both main effects. No term was removed because of its p-value.
+
+```{r}
+#| label: tbl-log-lrtest
+#| tbl-cap: !expr 'paste0("Likelihood-ratio test and fit of the two models, using the same ", n_obs, " rows")'
+model_fit |>
+  transmute(
+    Model = model,
+    `Log-likelihood` = num(log_likelihood, 1),
+    AIC = num(AIC, 1),
+    BIC = num(BIC, 1),
+    `McFadden's pseudo-R²` = num(mcfadden_r2, 3),
+    `Chi-square (df)` = c("", paste0(num(likelihood_ratio$chi_square), " (",
+                                     likelihood_ratio$df, ")")),
+    `p-value` = c("", fmt_p(likelihood_ratio$p_value))
+  ) |>
+  gt::gt()
+```
+
+The likelihood-ratio test asks whether the data are clearly more likely under M2, where the activity effect can differ by obesity group, than under M1, where it cannot. They were: χ²(`r likelihood_ratio$df`) = `r num(likelihood_ratio$chi_square)`, `r pval(likelihood_ratio$p_value)`. We reject the null hypothesis of equal odds ratios.
+
+## 6. Assess (Part D)
+
+### Linearity in the logit
+
+```{r}
+#| label: fig-log-binned
+#| fig-cap: "Average residuals in 20 bins of similar size. About 95% of the points should lie inside the grey band."
+#| fig-width: 9
+#| fig-height: 5
+#| fig-alt: "Average residuals scatter around zero without a curve. Almost all are inside the band."
+fig_binned
+```
+
+```{r}
+#| label: tbl-log-linearity
+#| tbl-cap: "Likelihood-ratio tests for non-linearity. A small p-value is evidence against a straight line."
+linearity_tests |>
+  mutate(covariate = axis_labels[covariate],
+         chi_square = num(chi_square), p_value = num(p_value, 3)) |>
+  gt::gt(groupname_col = "model") |>
+  gt::cols_label(covariate = "Covariate", test = "Term added",
+                 chi_square = "Chi-square (1 df)", p_value = "p-value")
+```
+
+One residual from a yes/no outcome says little, so we averaged them in bins. The averages show no curve, and `r sum(binned_summary$inside_limits)` of `r sum(binned_summary$bins)` lie inside the band (@fig-log-binned). Adding a squared term or a Box–Tidwell term [x·log(x), @box1962] did not improve either model (@tbl-log-linearity). Linearity in the logit is acceptable.
+
+### Multicollinearity
+
+```{r}
+#| label: tbl-log-vif
+#| tbl-cap: "Variance inflation factors. The adjusted value is the factor to the power 1/(2 × df)."
+collinearity |>
+  mutate(across(c(vif, adjusted), \(x) num(x)),
+         predictor = recode_values(
+           predictor,
+           "years_working" ~ "Years worked",
+           "phys_activity" ~ "Physical activity",
+           "obesity" ~ "Obesity",
+           "phys_activity:obesity" ~ "Activity x obesity",
+           default = str_to_sentence(predictor)
+         ),
+         group = paste0(model, ": ", method)) |>
+  select(group, predictor, vif, df, adjusted) |>
+  gt::gt(groupname_col = "group") |>
+  gt::cols_label(predictor = "Predictor", vif = "Factor", df = "df",
+                 adjusted = "Adjusted")
+```
+
+In M1 the largest factor is `r num(max(vif_of("M1", "VIF")$vif))`, so the covariates hardly overlap. In M2 the interaction reaches `r num(max(vif_of("M2", "VIF")$vif), 1)`. This is expected, because the interaction is made from activity and obesity. It is not a fault in the data. The generalised factor [@fox1992] treats activity, obesity and their interaction as one block, and the adjusted value of that block is `r num(filter(collinearity, df == 3)$adjusted)`. A common warning level for adjusted values is about 2.2, the square root of 5.
+
+### Separation and convergence
+
+```{r}
+#| label: tbl-log-separation
+#| tbl-cap: "Signs of separation or failed convergence"
+separation_checks |>
+  mutate(converged = if_else(converged, "Yes", "No"),
+         across(c(largest_abs_coefficient, largest_se), \(x) num(x)),
+         probabilities = paste0(num(lowest_probability, 3), " to ",
+                                num(highest_probability, 3))) |>
+  select(model, converged, iterations, largest_abs_coefficient, largest_se,
+         probabilities, smallest_cell) |>
+  gt::gt() |>
+  gt::cols_label(
+    model = "Model", converged = "Converged", iterations = "Iterations",
+    largest_abs_coefficient = "Largest coefficient (size)",
+    largest_se = "Largest SE", probabilities = "Range of predicted probability",
+    smallest_cell = "Smallest cell, depression by obesity"
+  )
+```
+
+Both models converged in a few steps. No coefficient or standard error is extreme, and no predicted probability is 0 or 1 (@tbl-log-separation). There is no separation. One area of the data is thin: none of the `r nrow(high_activity)` people who were not obese and scored above 7.5 for activity were depressed. The model still gives a small probability there, but it leans on the straight-line assumption to do so.
+
+### Influential records
+
+| Measure | What it shows | Screening rule | Cut-off for M2 |
+|---|---|---|---|
+| Cook's distance [@cook1977] | Effect of one record on all coefficients together | > 4/n | `r num(4 / n_obs, 3)` |
+| DFBETAS [@belsley1980] | Change in one coefficient, in standard errors | > 2/√n in size | `r num(2 / sqrt(n_obs), 3)` |
+| Leverage [@pregibon1981] | Unusual covariate values | > 2p/n | `r num(2 * length(coef(m2)) / n_obs, 3)` |
+| Standardised Pearson residual | Outcome far from its predicted probability | > 2 in size | 2 |
+
+: Screening rules, where n = 400 and p is the number of coefficients {#tbl-log-rules}
+
+These rules pick records to look at. They do not say that a record is wrong. Pregibon [-@pregibon1981] extended these measures from linear to logistic regression. The 4/n rule for Cook's distance is the one used in our course [@musa2026].
+
+```{r}
+#| label: tbl-log-influence-counts
+#| tbl-cap: "Number of records flagged by each rule, and the largest value of each measure"
+influence_counts |>
+  mutate(across(starts_with("max"), \(x) num(x, 3))) |>
+  gt::gt() |>
+  gt::cols_label(
+    model = "Model", flag_cook = "Cook's distance", flag_dfbetas = "DFBETAS",
+    flag_leverage = "Leverage", flag_residual = "Residual",
+    max_cooks_distance = "Max Cook's distance",
+    max_abs_dfbetas = "Max |DFBETAS|", max_leverage = "Max leverage"
+  )
+```
+
+```{r}
+#| label: fig-log-cook
+#| fig-cap: "Cook's distance for each record. The dashed line is 4/n. The two largest are labelled."
+#| fig-width: 8
+#| fig-height: 4
+#| fig-alt: "Record 381 has the largest Cook's distance in both models"
+fig_cook
+```
+
+```{r}
+#| label: fig-log-leverage
+#| fig-cap: "Leverage and standardised Pearson residuals. Dashed lines are the screening rules."
+#| fig-width: 8
+#| fig-height: 4.4
+#| fig-alt: "The largest residuals are from people who are not obese but depressed. Most high-leverage records in M2 are from the obese group."
+fig_leverage
+```
+
+```{r}
+#| label: fig-log-dfbetas
+#| fig-cap: "DFBETAS for each M2 coefficient. Dashed lines are the screening rule."
+#| fig-width: 8
+#| fig-height: 5
+#| fig-alt: "Many small bars pass the dashed lines and none stands far apart from the rest"
+fig_dfbetas
+```
+
+```{r}
+#| label: tbl-log-flagged
+#| tbl-cap: "Records with Cook's distance above 4/n in M2"
+influence_flagged |>
+  filter(model == "M2", flag_cook) |>
+  mutate(all_three = if_else(flag_dfbetas & flag_leverage, "Yes", "No")) |>
+  select(record, depression, years_working, phys_activity, obesity, predicted,
+         cooks_distance, leverage, all_three) |>
+  mutate(predicted = num(predicted),
+         across(c(cooks_distance, leverage), \(x) num(x, 3))) |>
+  gt::gt() |>
+  gt::cols_label(
+    record = "Record", depression = "Outcome", years_working = "Years worked",
+    phys_activity = "Activity", obesity = "Group",
+    predicted = "Predicted probability", cooks_distance = "Cook's distance",
+    leverage = "Leverage", all_three = "Also flagged by DFBETAS and leverage"
+  )
+```
+
+@tbl-log-flagged shows two kinds of record. Some had an outcome that M2 thought unlikely, such as people who were not obese, had an activity score near 7 and were depressed. Others had a very low or very high activity score, which few people have. All the values are possible, so there is no reason to correct or delete them. The largest Cook's distance was `r num(max(influence_counts$max_cooks_distance), 3)`, far below 1, a common threshold for concern. No single record drives the result.
+
+### Does the interaction change?
+
+```{r}
+#| label: tbl-log-sensitivity
+#| tbl-cap: "Interaction in M2 under different analyses. Estimate and SE are log-odds."
+sensitivity_interaction |>
+  mutate(
+    `Odds ratio (95% CI)` = paste0(num(odds_ratio), " (", num(or_low), " to ",
+                                   num(or_high), ")"),
+    across(c(estimate, std.error), \(x) num(x)),
+    p.value = if_else(is.na(p.value), "–", fmt_p(p.value)),
+    change_percent = paste0(if_else(change_percent > 0.5, "+", ""),
+                            num(change_percent, 0))
+  ) |>
+  select(Analysis = analysis, n, Estimate = estimate, SE = std.error,
+         `Odds ratio (95% CI)`, `p-value` = p.value,
+         `Change in estimate (%)` = change_percent) |>
+  gt::gt()
+```
+
+- **Without the `r n_obs - sens_row("Without Cook")$n` records above the Cook's distance rule**, the interaction grew by `r num(sens_row("Without Cook")$change_percent, 0)`%, from `r num(sens_row("All records (main")$estimate)` to `r num(sens_row("Without Cook")$estimate)` log-odds. This is a material change in size. Its standard error also rose, from `r num(sens_row("All records (main")$std.error)` to `r num(sens_row("Without Cook")$std.error)`.
+- **Without the `r n_obs - sens_row("Without records")$n` records flagged by all three measures**, it changed by only `r num(abs(sens_row("Without records")$change_percent), 0)`%.
+- **Bootstrap.** Resampling the people 1000 times gave a slightly wider interval, and the same conclusion.
+- **Direction and conclusion** stayed the same in every analysis: the odds ratio was above 1 and its confidence interval did not include 1.
+
+Removing people whose outcome the model did not expect makes the pattern look cleaner than it is, so the larger estimate is not a better one. We keep all `r n_obs` records in the main result, and treat the exact size of the interaction with caution. The same comparison for every coefficient is in `outputs/logistic/tables/16_sensitivity_all_terms.csv`.
+
+### Discrimination and calibration
+
+These two checks are extra. They ask how well the models predict, which is a different question from whether the interaction exists.
+
+```{r}
+#| label: tbl-log-discrimination
+#| tbl-cap: "Discrimination and calibration"
+discrimination |>
+  transmute(
+    Model = model,
+    `AUC (95% CI)` = paste0(num(auc, 3), " (", num(auc_low, 3), " to ",
+                            num(auc_high, 3), ")"),
+    `AUC corrected for optimism` = num(auc_corrected, 3),
+    `Brier score` = num(brier_score, 3),
+    `Hosmer–Lemeshow chi-square (df)` = paste0(num(hosmer_chi_square), " (",
+                                               hosmer_df, ")"),
+    `p-value` = num(hosmer_p_value, 3)
+  ) |>
+  gt::gt()
+```
+
+```{r}
+#| label: fig-log-roc
+#| fig-cap: "ROC curves. The diagonal line is a model that guesses."
+#| fig-width: 5
+#| fig-height: 5
+#| fig-alt: "The curves of M1 and M2 almost overlap, well above the diagonal"
+fig_roc
+```
+
+```{r}
+#| label: fig-log-calibration
+#| fig-cap: "Observed and predicted depression in ten groups of 40 people. Points on the line mean perfect agreement."
+#| fig-width: 8
+#| fig-height: 4.4
+#| fig-alt: "Points lie close to the line in both models, and closer in M2"
+fig_calibration
+```
+
+- **Discrimination.** If we pick one person with depression and one without, M2 gives the higher probability to the person with depression `r num(100 * fit_of("M2")$auc, 0)`% of the time. The bootstrap correction for testing a model on its own data lowers this very little. M1 is almost as good.
+- **Calibration.** Predicted and observed proportions agree well, and better in M2 (@fig-log-calibration). The Hosmer–Lemeshow test [@hosmer2013] found no evidence of poor fit in either model. Its result depends on the number of groups, so the plot matters more.
+
+### Are the assumptions met?
+
+We found no clear violation. If there had been one, the remedies would be a curved term for non-linearity, Firth's penalised regression for separation, a mixed model or cluster-robust standard errors for clustered data, and combining or dropping covariates that overlap.
+
+## 7. Present (Part E)
+
+```{r}
+#| label: tbl-log-models
+#| tbl-cap: "Logistic regression of depression. Confidence intervals use the profile likelihood."
+#| classes: plain
+table_models |>
+  gt::gt() |>
+  gt::sub_missing(missing_text = "") |>
+  gt::tab_spanner("M1: main effects", starts_with("M1_")) |>
+  gt::tab_spanner("M2: with interaction", starts_with("M2_")) |>
+  gt::cols_label(
+    characteristic = "",
+    ends_with("log_odds") ~ "Log-odds (95% CI)",
+    ends_with("_se") ~ "SE",
+    ends_with("odds_ratio") ~ "Odds ratio (95% CI)",
+    ends_with("p_value") ~ "p-value"
+  ) |>
+  gt::cols_align("left", characteristic) |>
+  gt::cols_align("center", -characteristic) |>
+  gt::tab_style(
+    gt::cell_borders(sides = "top", color = "grey60"),
+    gt::cells_body(rows = characteristic == "Sample size")
+  ) |>
+  gt::tab_options(table.font.size = "85%",
+                  data_row.padding.horizontal = gt::px(4))
+```
+
+The exponential of the intercept is an odds, not an odds ratio. McFadden's pseudo-R² [@mcfadden1974] compares the model with one that has no covariates. It is not the share of variation explained, and its values are usually lower than R² in linear regression.
+
+```{r}
+#| label: fig-log-interaction
+#| fig-cap: !expr 'paste0("Predicted probability of depression from M2, with 95% confidence bands. Years worked is held at ", years_reference, " years, the sample mean, in both groups. Each line covers the activity range seen in that group.")'
+#| fig-width: 7
+#| fig-height: 4.5
+#| fig-alt: "Two falling curves. They start together near 0.75 at zero activity. The curve for people who are not obese falls to almost 0. The curve for people who are obese falls slowly to about 0.4."
+fig_interaction
+```
+
+```{r}
+#| label: tbl-log-activity
+#| tbl-cap: "Odds ratio of depression for one more activity point, from M2"
+activity_effects |>
+  transmute(
+    Quantity = quantity, `Log-odds` = num(estimate), SE = num(std.error),
+    `Odds ratio (95% CI)` = paste0(num(odds_ratio), " (", num(or_low), " to ",
+                                   num(or_high), ")"),
+    `p-value` = fmt_p(p.value)
+  ) |>
+  gt::gt()
+```
+
+```{r}
+#| label: tbl-log-contrasts
+#| tbl-cap: "Odds ratio of depression, obese against not obese, at four activity scores (M2)"
+obesity_contrasts |>
+  transmute(
+    `Activity score` = phys_activity,
+    `Odds ratio (95% CI)` = paste0(num(odds_ratio), " (", num(or_low), " to ",
+                                   num(or_high), ")"),
+    `p-value` = fmt_p(p.value)
+  ) |>
+  gt::gt()
+```
+
+### Interpretation
+
+An odds ratio below 1 means lower odds of depression, and above 1 means higher odds.
+
+- **Years worked.** Each extra year was associated with `r num(100 * (coef_row("M2", "years_working")$odds_ratio - 1), 0)`% higher odds of depression, odds ratio `r or_ci(coef_row("M2", "years_working"))`, for people with the same activity score and obesity status. For ten more years the odds ratio is `r num(exp(10 * coef_row("M2", "years_working")$estimate))`. The estimate was similar in M1.
+- **Physical activity.** In M2 this coefficient belongs to people who are not obese: each activity point went with `r num(100 * (1 - activity_not$odds_ratio), 0)`% lower odds, odds ratio `r or_ci(activity_not)`. In M1 it is one average for everyone, `r num(coef_row("M1", "phys_activity")$odds_ratio)`, which is too weak for one group and too strong for the other.
+- **Obesity at activity zero.** The M2 obesity coefficient compares the groups when activity is 0: odds ratio `r or_ci(coef_row("M2", "obesityobese"))`. The interval is very wide and includes 1. The lowest score in the data was `r num(min(dat$phys_activity), 1)`, so this is a small extrapolation. It does **not** mean that obesity is unrelated to depression. At an activity score of 5 the odds ratio was `r or_ci(filter(obesity_contrasts, phys_activity == 5))` (@tbl-log-contrasts).
+- **Interaction.** The odds ratio `r or_ci(interaction)` is a ratio of two odds ratios: `r num(activity_obese$odds_ratio)` in the obese group divided by `r num(activity_not$odds_ratio)` in the other. It means that the activity association was weaker in people with obesity. In that group alone, the odds ratio was `r or_ci(activity_obese)`. The interval includes 1. The data are compatible with anything from `r num(100 * (1 - activity_obese$or_low), 0)`% lower odds to `r num(100 * (activity_obese$or_high - 1), 0)`% higher odds for each point. This is not proof that activity has no association with depression in people with obesity.
+
+### Odds ratios are not changes in probability
+
+```{r}
+#| label: tbl-log-probability
+#| tbl-cap: !expr 'paste0("Predicted probability of depression when activity rises by 2 points (M2, ", years_reference, " years worked)")'
+probability_changes |>
+  transmute(
+    group = obesity,
+    `Activity score` = paste(from, "to", to),
+    `Probability before (%)` = points(probability_from),
+    `Probability after (%)` = points(probability_to),
+    `Change, percentage points (95% CI)` = paste0(
+      num(100 * change, 1), " (", num(100 * conf.low, 1), " to ",
+      num(100 * conf.high, 1), ")")
+  ) |>
+  gt::gt(groupname_col = "group")
+```
+
+Within one group the odds ratio for activity is the same at every score, but the change in probability is not. In people who were not obese, two more points lowered the predicted probability by `r points(change("not obese", 2)$change)` percentage points when starting from a score of 2, and by only `r points(change("not obese", 6)$change)` when starting from 6 (@tbl-log-probability). An odds ratio of `r num(activity_not$odds_ratio)` also does not mean that the probability falls by `r num(100 * (1 - activity_not$odds_ratio), 0)`%.
+
+The comparison between groups depends on the scale too. From a score of 6 to 8 the fall in probability was similar in both groups, `r points(change("not obese", 6)$change)` and `r points(change("obese", 6)$change)` percentage points, although the odds ratios differ. This is because people who were not obese already had a low probability there, with little room to fall. Our interaction is therefore a statement about odds ratios.
+
+### M1 or M2?
+
+We base the conclusions on M2. It answers the research question directly, the likelihood-ratio test supports it, and its AIC is `r num(model_fit$AIC[1] - model_fit$AIC[2], 1)` lower. M1 gives one obesity odds ratio of `r num(coef_row("M1", "obesityobese")$odds_ratio)` at every activity level, which hides the widening gap in @fig-log-interaction. For prediction alone, the two models are almost equal.
+
+### Practical importance
+
+At an activity score of 5, the predicted probability of depression was `r points(at_five$probability[1], 0)`% in people who were not obese and `r points(at_five$probability[2], 0)`% in people who were obese. Raising the score from 2 to 6 went with a fall of `r points(change("not obese", 2)$change + change("not obese", 4)$change, 0)` percentage points in the first group and `r points(change("obese", 2)$change + change("obese", 4)$change, 0)` in the second. If these were real data, they would suggest that activity alone may not be enough to lower depression in people with obesity, and that other support is needed.
+
+### Limitations and possible improvements
+
+- The data are simulated. The interaction was built in, with a true odds ratio of `r num(exp(0.4))`, so finding it shows that the method works. It is not evidence about real people.
+- Each row describes one point in time. With real data of this kind we could not say which came first, low activity or depression.
+- Depression was common in this dataset (`r num(100 * n_events / n_obs, 1)`%). When an outcome is common, an odds ratio looks stronger than the matching ratio of probabilities.
+- Only three covariates were included. Age, sex, income and illness could confound a real study.
+- The size of the interaction depends partly on the records in @tbl-log-flagged, and few people had very low or very high activity scores.
+- The predictions were tested on the same data that built the model. The bootstrap corrects for this, but it does not replace new data.
+- A real study could recruit more people at both ends of the activity range and more people with obesity, use a validated depression scale, measure activity with a device, and follow people over time.
+
+# Both datasets together
+
+```{r}
+#| label: tbl-together
+#| tbl-cap: "Association with one more activity point in the two datasets (M2)"
+effect_cell <- function(row) paste0(num(row$estimate), " (", num(row$conf.low),
+                                    " to ", num(row$conf.high), ")")
+or_cell <- function(row) paste0(num(row$odds_ratio), " (", num(row$or_low),
+                                " to ", num(row$or_high), ")")
+tibble(
+  quantity = c("Not obese", "Obese", "Interaction", "Test of the interaction"),
+  linear = c(map_chr(1:3, \(i) effect_cell(linear_effects[i, ])),
+             paste0("F(", linear_f$df1, ", ", linear_f$df2, ") = ",
+                    num(linear_f$f_statistic), ", ", pval(linear_f$p_value))),
+  logistic = c(map_chr(1:3, \(i) or_cell(logistic_effects[i, ])),
+               paste0("χ²(", logistic_lr$df, ") = ",
+                      num(logistic_lr$chi_square), ", ",
+                      pval(logistic_lr$p_value)))
+) |>
+  gt::gt() |>
+  gt::cols_label(
+    quantity = "",
+    linear = "Dataset 1: quality-of-life points (95% CI)",
+    logistic = "Dataset 2: odds ratio of depression (95% CI)"
+  )
+```
+
+The two analyses point the same way (@tbl-together). For quality of life, a higher number is better and "no association" is 0. For depression, an odds ratio below 1 is better and "no association" is 1. The interaction for quality of life is a difference between two slopes, and for depression it is a ratio of two odds ratios. The sizes are on different scales, so they should not be compared with each other.
+
+## Conclusion
+
+Obesity modified the association between physical activity and both outcomes. In people who were not obese, more activity was associated with clearly better quality of life and clearly lower odds of depression. In people who were obese both associations were weaker, and the one with depression was uncertain, because its confidence interval included no association. The direction of the interaction held in every check, although its size depended partly on a small number of records. The data are simulated, so the results show how the methods work and should not be applied to real people.
+
+# 8. Publish
+
+- **Code and data:** [GitHub repository: ADD-URL-HERE](ADD-GITHUB-URL-HERE)
+- **Online report:** ADD-POSIT-CONNECT-URL-HERE
+- **Run order:** open the project folder, run `linear.R` and `logistic.R`, then render `combined_report.qmd`. Details are in `README.md`.
+- **Use of generative AI:** Claude (Anthropic) helped to simulate the data, write the R code and draft this text. The group is responsible for checking the content.
+
+```{r}
+#| label: tbl-versions
+#| tbl-cap: "Software versions used for this report"
+all_versions |>
+  gt::gt() |>
+  gt::cols_label(package = "Software", version = "Version")
+```
+
+::: {.callout-note collapse="true" title="Analysis code, Dataset 1 (linear.R)"}
+```{.r filename="linear.R"}
+{{< include linear.R >}}
+```
+:::
+
+::: {.callout-note collapse="true" title="Analysis code, Dataset 2 (logistic.R)"}
+```{.r filename="logistic.R"}
+{{< include logistic.R >}}
+```
+:::
+
+::: {.callout-note collapse="true" title="Data generation code, Dataset 1 (01_generate_dataset1_linear.R)"}
+```{.r filename="data_generation/01_generate_dataset1_linear.R"}
+{{< include data_generation/01_generate_dataset1_linear.R >}}
+```
+:::
+
+::: {.callout-note collapse="true" title="Data generation code, Dataset 2 (01_generate_dataset2_logistic.R)"}
+```{.r filename="data_generation/01_generate_dataset2_logistic.R"}
+{{< include data_generation/01_generate_dataset2_logistic.R >}}
+```
+:::
+
+## References
+
+::: {#refs}
+:::
